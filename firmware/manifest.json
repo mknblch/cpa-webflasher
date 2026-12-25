@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "board": "M5Stack Cardputer ADV",
+  "chip": "ESP32-S3FN8",
+  "flashSize": "8MB",
+  "builds": []
+}

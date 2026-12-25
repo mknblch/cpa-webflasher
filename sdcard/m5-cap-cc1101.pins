@@ -1,0 +1,50 @@
+{
+  "power_en": 3,
+  "CC1101_Pins": {
+    "sck": 40,
+    "miso": 39,
+    "mosi": 14,
+    "cs": 5,
+    "io0": 15,
+    "io1": -1,
+    "io2": -1,
+    "rf_sw0": 13,
+    "rf_sw_mode": "m5_cap_gdo2"
+  },
+  "ST25R_Pins": {
+    "sck": 40,
+    "miso": 39,
+    "mosi": 14,
+    "cs": 6,
+    "io0": 4,
+    "io1": -1,
+    "io2": -1
+  },
+  "NRF24_Pins": {
+    "sck": -1,
+    "miso": -1,
+    "mosi": -1,
+    "cs": -1,
+    "io0": -1,
+    "io1": -1,
+    "io2": -1
+  },
+  "LoRa_Pins": {
+    "sck": -1,
+    "miso": -1,
+    "mosi": -1,
+    "cs": -1,
+    "io0": -1,
+    "io1": -1,
+    "io2": -1
+  },
+  "GPS_bus": {
+    "rx": -1,
+    "tx": -1,
+    "baud": 115200
+  },
+  "i2c_bus": {
+    "sda": 2,
+    "scl": 1
+  }
+}
