@@ -1,20 +1,20 @@
-# Cardputer ADV firmware
+# CPA WebFlasher & Cardputer ADV Firmware
 
 Rust penetration testing and security research firmware for the M5Stack Cardputer ADV (ESP32-S3FN8, 8 MB flash), using ESP-IDF through `esp-idf-sys`. It provides wireless reconnaissance, packet capture, and security evaluation tools across Bluetooth Low Energy (BLE), Wi-Fi (including CSI sensing), receive-only ESP Radio (SDR), 2.4 GHz (NRF24L01+), Sub-GHz (CC1101), LoRa (SX1262), Infrared (IR), and GPS, with onboard ES8311 audio alerts.
 
 > **Important / Legal Disclaimer:** This software is a penetration testing tool intended strictly for authorized security research, education, and diagnostic evaluation within a controlled, local lab environment. It must only be used on devices, networks, and radio spectrum that you own or have explicit, documented permission to test.
+
+> **Live WebFlasher:** Flash published ESP32-S3 firmware builds directly from your browser at **<https://mknblch.github.io/cpa-webflasher/>** (Android Chrome via USB-C OTG or desktop Chrome/Edge).
 
 ---
 
 ## Table of Contents
 
 - [Hardware & Platform Support](#hardware--platform-support)
-- [Building & Flashing](#building--flashing)
-  - [Prerequisites](#prerequisites)
-  - [Building](#building)
-  - [Partition Layout & Flashing](#partition-layout--flashing)
+- [Flashing & SD Card Setup](#flashing--sd-card-setup)
   - [WebFlasher (Android & Desktop)](#webflasher-android--desktop)
-  - [Board Configurations](#board-configurations)
+  - [Partition Layout](#partition-layout)
+  - [SD Card Assets (`sdcard/`)](#sd-card-assets-sdcard)
 - [User Interface & Display](#user-interface--display)
   - [UI Navigation & Controls](#ui-navigation--controls)
   - [File Explorer](#file-explorer)
@@ -46,10 +46,6 @@ Rust penetration testing and security research firmware for the M5Stack Cardpute
   - [Sub-GHz & LoRa Hotkeys](#sub-ghz--lora-hotkeys)
   - [Infrared (IR)](#infrared-ir)
   - [GPS](#gps)
-- [Development & Diagnostic Tools](#development--diagnostic-tools)
-  - [BLE Pairing Debug Peripheral](#ble-pairing-debug-peripheral)
-  - [BLE Service UUID Database](#ble-service-uuid-database)
-  - [RF Decoder Pack Compiler (`rfvm`)](#rf-decoder-pack-compiler-rfvm)
 - [System & Memory Architecture](#system--memory-architecture)
   - [Centralized Limits & Configuration Options](#centralized-limits--configuration-options)
   - [Configuration (`/storage/config.toml`)](#configuration-storageconfigtoml)
@@ -69,84 +65,44 @@ The firmware is designed for the M5Stack Cardputer ADV:
 
 ---
 
-## Building & Flashing
-
-### Prerequisites
-
-Install the Espressif Rust toolchain with `espup` and configure its environment as described in the [Rust on ESP toolchain guide](https://docs.espressif.com/projects/rust/book/getting-started/toolchain.html). Install `cargo-espflash` if you want to flash the board.
-
-The project pins the ESP-IDF target to `xtensa-esp32s3-espidf` and ESP-IDF `v5.3.3`, which is supported by the configured `esp-idf-sys` release. The custom `esp` Rust toolchain supplies Xtensa support; Cargo builds its target standard library from the installed `rust-src` component.
-
-### Building
-
-From the project root (or inside the Nix shell if using `shell.nix`), build with:
-
-```sh
-cargo build
-```
-
-Memory-usage serial diagnostics are controlled by the `memory-logging` Cargo feature, which is enabled by default. To build without them, disable the default features while keeping the required board feature:
-
-```sh
-cargo build --no-default-features --features board-cardputer-adv
-```
-
-This disables the serial heap reports, but does not affect the on-screen memory reading.
-
-*Note:* The first build downloads and compiles ESP-IDF, which can take several minutes. When modifying local ESP-IDF components under `components/`, force recompilation with:
-
-```sh
-cargo clean -p esp-idf-sys && cargo build
-```
-
-### Partition Layout & Flashing
-
-The custom partition table in `partitions.csv` reserves:
-- A ~6.94 MiB (`0x6F0000`) factory app slot
-- NVS (`0x6000`) and PHY data (`0x1000`) partitions
-- A 1 MiB (`0x100000`) FAT `storage` partition (mounted at `/storage`)
-
-Firmware mounts this volume at `/storage` and the onboard FAT SD card at `/sdcard`; an unavailable SD card does not prevent startup. The SD card is never formatted by the firmware. The Explorer presents mounted volumes under a read-only virtual `/` directory.
-
-To flash the partition table and firmware while monitoring serial output (also available via `./flash_cardputer-adv.sh`):
-
-```sh
-cargo espflash flash --partition-table partitions.csv --monitor
-```
-
-To flash without memory-usage serial diagnostics, use the same feature selection as the build command:
-
-```sh
-cargo espflash flash --no-default-features --features board-cardputer-adv --partition-table partitions.csv --monitor
-```
-
-Host-side unit tests (parsers, ring buffers, config, and protocol decoders) can be run via `./test.sh`:
-
-```sh
-cargo test --lib --target x86_64-unknown-linux-gnu
-```
+## Flashing & SD Card Setup
 
 ### WebFlasher (Android & Desktop)
 
-A mobile-first, offline-capable PWA webflasher is published in the separate public repository [`mknblch/cpa-webflasher`](https://github.com/mknblch/cpa-webflasher) and hosted on GitHub Pages at <https://mknblch.github.io/cpa-webflasher/> (powered by `esptool-js` v0.7.1 with both WebUSB CDC-ACM for Android OTG and Web Serial for desktop Chromium). That repository also provides this `README.md`, the bundled `sdcard/` assets, and published firmware releases.
+This repository hosts the mobile-first, offline-capable PWA webflasher at **<https://mknblch.github.io/cpa-webflasher/>** (powered by `esptool-js` v0.7.1 with both WebUSB CDC-ACM for Android OTG and Web Serial for desktop Chromium).
 
+- **Published Build vs. Local File:**
+  - **Published Build:** Select a released firmware build and choose either **Update App Only (`0x10000`)** (preserves NVS calibration and the 1 MiB `/storage` FAT partition) or **Full Install (`0x0`)** for a clean install.
+  - **Local File:** Pick any local `.bin` or `.hex` image; the inspector verifies ESP32-S3 headers and partition layout automatically.
 - **Android on the go:** Open <https://mknblch.github.io/cpa-webflasher/> in **Google Chrome on Android** and connect the Cardputer ADV with a **USB-C data cable** (not charge-only). Hold **`G0` (BOOT)** while plugging in or resetting if TinyUSB Mass Storage is active or auto-reset does not catch the ROM bootloader.
 - **Desktop:** Works in Chrome or Edge over Web Serial or WebUSB.
 - **iOS / iPadOS limitation:** Safari/WebKit blocks WebUSB and Web Serial across all iOS browsers; iPhones cannot flash ESP32-S3 boards over USB. Use Android Chrome, a desktop browser, or copy `.bin` builds to microSD/M5Launcher.
-- **Exporting `.bin` images & updating `manifest.json`:**
+- **Offline PWA caching:** Once loaded over HTTPS, tap **Install App** and **Cache Offline** in the **Published Build** view to flash without network access.
+- **Local preview:** Run `./serve.sh` from this repository to serve `http://127.0.0.1:8080/` locally.
 
-  ```sh
-  ./tools/export_firmware.sh
-  ```
+### Partition Layout
 
-  This builds `cpa-cardputer-adv-app.bin` (flash at `0x10000`, preserves NVS and the 1 MiB `/storage` FAT partition) and `cpa-cardputer-adv-merged.bin` (flash at `0x0`), and writes checksums into `dist/firmware/manifest.json` (`dist/` and `*.bin` files stay gitignored).
-- **Local preview & offline PWA caching:** Run `./serve.sh` in `mknblch/cpa-webflasher` to serve `http://127.0.0.1:8080/` locally, or use the GitHub Pages deployment from `mknblch/cpa-webflasher`. Once loaded over HTTPS, tap **Install App** and **Cache Offline** in the **Published Build** view to flash without network access.
+The firmware uses an 8 MB flash partition table reserving:
+- A ~6.94 MiB (`0x6F0000`) factory app slot (offset `0x10000`)
+- NVS (`0x6000`) and PHY data (`0x1000`) partitions
+- A 1 MiB (`0x100000`) FAT `storage` partition (mounted at `/storage`)
 
-### Board Configurations
+Firmware mounts this internal volume at `/storage` and the onboard FAT microSD card at `/sdcard`; an unavailable SD card does not prevent startup. The SD card is never formatted by the firmware. The Explorer presents mounted volumes under a read-only virtual `/` directory.
 
-Board-specific GPIO assignments and display settings live under `src/board/`. The application startup in `main.rs` uses the selected board's pin mapping and display configuration. The default Cargo feature is `board-cardputer-adv`.
+### SD Card Assets (`sdcard/`)
 
-Additional boards can be added as board modules with their own GPIO mapping, display geometry, and hardware settings, then exposed through a corresponding Cargo feature in `Cargo.toml` and selection in `src/board/mod.rs`.
+Copy the contents of [`sdcard/`](./sdcard/) from this repository onto the root of your FAT-formatted microSD card:
+
+- **Hardware pin profiles (`.pins`):** Ready-to-use module wiring definitions selectable via **Modules**:
+  - `3in1.pins`
+  - `hydra-rf.pins`
+  - `lora-1262.pins`
+  - `m5-cap-cc1101.pins`
+  - `m5-unit-rfid2.pins`
+- **CC1101 SD-offloaded decoder packs (`sdcard/decoders/`):**
+  - `decoders/live.pack` (live filtering & protocol tagging)
+  - `decoders/detail.pack` (offline field decoding in Capture Analyzer)
+- **Optional boot animation:** `boot.gif`
 
 ---
 
@@ -376,7 +332,7 @@ Accessible from the **ESP Radio** home tile (`components/cardputer_sdr/cardputer
 
 A generic, scrollable vertical segmented bar-graph view (`src/ui/channel_analyzer.rs`) visualizes real-time per-channel radio utilization across Wi-Fi, NRF24 BLE, and NRF24 2.4 GHz spectrum presets:
 
-- **Visual Layout & Theme:** Bars render from `0` (bottom) to `max` (top) with decaying peak-hold segments, using the UI foreground color for bottom segments, `Highlight1` (green) for middle segments, and `Highlight3` (yellow) for top segments (`Highlight2` red is reserved for future jamming detection). Bar width, pitch, and labels scale with the configured `menu_font_size` (`Small`, `Medium`, `Large`), and long headers or device names scroll automatically.
+- **Visual Layout & Theme:** Bars render from `0` (bottom) to `max` (top) with decaying peak-hold segments, using the UI foreground color for bottom segments, `Highlight1` (green) for middle segments, and `Highlight3` (yellow) for top segments. Bar width, pitch, and labels scale with the configured `menu_font_size` (`Small`, `Medium`, `Large`), and long headers or device names scroll automatically.
 - **Navigation & Controls:**
   - `Left` / `Right`: Scroll horizontally when the channel list exceeds the visible display width.
   - `Enter`: Open the action submenu with **Bar Decay** (`Slow`, `Medium`, `Fast`, or `Aggregate` for endless normalized cumulative summing) and **Back**. In NRF24 Channel Analyzer, the submenu also provides **Channel Type** to switch presets.
@@ -395,7 +351,7 @@ Available for both BLE and Wi-Fi targets via **RSSI Tracker** in their respectiv
 
 ### NRF24L01+ (2.4 GHz)
 
-When an NRF24L01+ module is configured via **Modules** (`.pins` profile) on the shared `SPI3` bus, **NRF2401** provides 2.4 GHz spectrum analysis, BLE advertising reconnaissance, MouseJack, and jamming (`src/nrf24/`, `src/spectrum.rs`, `src/ui/spectrum_plot.rs`):
+When an NRF24L01+ module is configured via **Modules** (`.pins` profile) on the shared `SPI3` bus, **NRF2401** provides 2.4 GHz spectrum analysis, BLE advertising reconnaissance, and MouseJack (`src/nrf24/`, `src/spectrum.rs`, `src/ui/spectrum_plot.rs`):
 
 - **Hardware Probe Guard:** Selecting **NRF2401** on the home screen probes `pins.nrf24` over `SPI3` and displays a modal popup if no module is configured or detected.
 - **Scanner (2.4 GHz Waterfall):** Renders a live amplitude and decaying peak-hold trace above a scrolling waterfall heatmap using coprime-stride interleaved RPD channel hopping and per-row peak accumulation.
@@ -406,7 +362,6 @@ When an NRF24L01+ module is configured via **Modules** (`.pins` profile) on the 
 - **BLE Explorer (`src/nrf24/ble.rs`):** Passive 1 Mbps GFSK BLE advertising sniffer across channels `37` (`2402 MHz`), `38` (`2426 MHz`), and `39` (`2480 MHz`) with batched RX FIFO draining, software dewhitening, CRC-24 validation, truncated packet recovery, active-scanner `SCAN_REQ` tagging (`SRQ <sent>/<targets>`), **Packet Tracker**, **Connection Follow** (`CONNECT_IND` data-channel tracking), **BLE PCAP Capture** (DLT `256` `BLUETOOTH_LE_LL_WITH_PHDR` written to `/sdcard/nrf_capture/nrf_ble_N.pcap` or `nrf_conn_..._N.pcap`, falling back to `/storage/nrf_capture`), **Beacon TX** (`iBeacon`, `Eddystone URL/UID`, `AltBeacon`, `Cardputer`), and per-device **Channel Analyzer**.
 - **Channel Analyzer (`src/nrf24/analyzer.rs`):** Targeted-hopping RPD utilization bar graph with selectable **Channel Type** presets (`Wi-Fi`, `Full BLE`, `BLE Adv`, `BT EDR`) and **Bar Decay** modes (`Slow`, `Medium`, `Fast`, `Aggregate`).
 - **MouseJack (`src/nrf24/mousejack.rs`):** Scans Enhanced ShockBurst (ESB) traffic, fingerprints targets (Microsoft, MS Crypt, Logitech-like payloads), and transmits HID injection payloads using built-in quick scripts or DuckyScript files selected via the file browser.
-- **2.4 GHz Jammer (`src/nrf24/jammer.rs`):** Supports `Wi-Fi` (all or single channel), `BLE Adv`, `BT Classic`, `Zigbee`, `Drone/RC`, and `Full-band` modes with sequential or randomized FHSS hopping and noise-burst or constant-carrier TX.
 - **Settings (`NRF2401 → Settings`):** Persisted in `/storage/config.toml` under `[nrf24]`:
   - **Dwell Time:** `130 us`, `200 us`, `350 us`, `500 us`, `1000 us`
   - **Hop Speed:** `20 ms`, `40 ms`, `80 ms`, `120 ms`, `200 ms`
@@ -430,7 +385,7 @@ When a CC1101 module is configured via **Modules** on `SPI3`, **CC1101** provide
   - Compact framed `RFCP` v1 binary captures storing lossless unsigned LEB128 varint-encoded pulse timings and FIFO byte payloads. Records are staged in a 6 KiB RAM buffer (4 KiB flush threshold) and flushed on quiet boundaries (before frequency hops, idle RX, and worker exit) to avoid SPI3 contention, rotating at 4 MiB under `/sdcard/captures/rf_<N>.rfcap` (fallback `/storage/captures/`).
   - Lists up to 32 sessions, performs header-only newest-first indexing (up to 256 entries without loading pulse payloads into RAM), filters packets (`ALL` / `MATCHED` / `RAW`), runs offline **Deep Scan** against native + SD decoders, decodes fields via `detail.pack` in **Packet Details**, inspects OOK pulses in **Waveform**, directly replays `Pulses` or `FifoBytes` records (`R`), and exports pulse captures as Flipper `.sub` files.
 - **Send (`.sub`):** Browses nested subdirectories under `/sdcard/subghz` (falling back to `/storage/subghz`) using the shared File Explorer with a cached header preview and active TX power hint, and transmits `SubGhz RAW` (chunked streaming for large captures), `BinRAW`, and Flipper SubGhz Key Files (24 protocols including Princeton, CAME, Nice FLO, Linear, GateTX, Holtek, MegaCode, KeeLoq, Hormann HSM, etc.) across built-in and custom `CC1101` presets (`R` refreshes the file list, `T` opens **TX / Replay** settings).
-- **TX / Replay Settings (`Settings → TX / Replay`, or `T` from Scan, Sniffer, Send, and Analyzer):** Configures band-compensated **TX Power** (`Max (+10 dBm)` down to `-30 dBm`, preserving custom `.sub` PATABLE at `Max` and overriding active slots when reduced), optional gapless **Preamble** (`Off`, `8–64 bits`, `Carrier 2 ms` / `5 ms`), **Preamble Polarity** (`0xAA` High-first / `0x55` Low-first), **Preamble Gap** (`Auto`, `None`, `1–10 ms`), **Repeats** (`Auto`, `1x–10x`), **Inter-Frame Gap** (`0–100 ms`), and **FSK Deviation** (`Auto`, `2.4–380 kHz`, including `127` / `190` / `254 kHz`). Applied consistently across live Scan/Sniffer replay, `.sub` Send, and Analyzer `.rfcap` replay (Jammer remains locked at `Max`).
+- **TX / Replay Settings (`Settings → TX / Replay`, or `T` from Scan, Sniffer, Send, and Analyzer):** Configures band-compensated **TX Power** (`Max (+10 dBm)` down to `-30 dBm`, preserving custom `.sub` PATABLE at `Max` and overriding active slots when reduced), optional gapless **Preamble** (`Off`, `8–64 bits`, `Carrier 2 ms` / `5 ms`), **Preamble Polarity** (`0xAA` High-first / `0x55` Low-first), **Preamble Gap** (`Auto`, `None`, `1–10 ms`), **Repeats** (`Auto`, `1x–10x`), **Inter-Frame Gap** (`0–100 ms`), and **FSK Deviation** (`Auto`, `2.4–380 kHz`, including `127` / `190` / `254 kHz`). Applied consistently across live Scan/Sniffer replay, `.sub` Send, and Analyzer `.rfcap` replay.
 
 ### SX1262 (LoRa / Sub-GHz)
 
@@ -551,53 +506,6 @@ Reads NMEA sentences over UART (configured via `GPS_bus.rx` and `gps_baud`, defa
 - **Read Location & Record Track:** Displays live fix quality, coordinates, altitude, speed (km/h), course, HDOP, UTC time, and satellite counts, and logs valid fixes to `/sdcard/gps/track_N.csv` at configurable intervals (`1`/`2`/`5`/`10`/`30` s).
 
 ---
-
-## Development & Diagnostic Tools
-
-### BLE Pairing Debug Peripheral
-
-`tools/ble_pairing_test.py` runs a Linux BlueZ GATT peripheral to validate temporary pairing flows and encrypted notifications against the Cardputer.
-
-1. **Install Host Dependencies (Debian/Ubuntu):**
-   ```sh
-   sudo apt install bluez python3-dbus python3-gi
-   ```
-
-2. **Start Peripheral:**
-   ```sh
-   python3 tools/ble_pairing_test.py
-   ```
-   *Options:* `--adapter hci1`, `--name PairDbg`, `--interval 0.5`.
-
-3. **Diagnostics & Workarounds:**
-   - If D-Bus advertising registration fails on Linux 6.12 kernels with `Invalid Parameters (0x0d)`, use kernel 6.12.94+ or the diagnostic mgmt-advertising workaround:
-     ```sh
-     sudo "$(command -v python3)" tools/ble_pairing_test.py --mgmt-advertising
-     ```
-   - For controller-level ATT and pairing traces, attach `--btmon`:
-     ```sh
-     sudo env PATH="$PATH" "$(command -v python3)" tools/ble_pairing_test.py --mgmt-advertising --btmon
-     ```
-
-4. **Automated Unit Tests:**
-   ```sh
-   python3 tools/test_ble_pairing_test.py
-   ```
-
-### BLE Service UUID Database
-
-A generated lookup table (`src/ble/service_uuid_db.rs`) provides human-readable names for assigned 16-bit and registered 128-bit GATT services from Nordic Semiconductor's Bluetooth Numbers Database snapshot (`tools/service_uuids.json`).
-
-- **Regenerate table:** `python3 tools/transform_service_uuids.py`
-- **Verify consistency:** `python3 tools/transform_service_uuids.py --check`
-
-### RF Decoder Pack Compiler (`rfvm`)
-
-`tools/compile_rf_pack.py` compiles declarative protocol definitions from `tools/rf_decoders.json` into compact binary bytecode packs for the CC1101 SD-offloaded micro-VM (`src/cc1101/rfvm.rs`):
-
-- **Compile packs:** `python3 tools/compile_rf_pack.py` (writes `sdcard/decoders/live.pack` and `sdcard/decoders/detail.pack`)
-- **Verify packs & test vectors:** `python3 tools/compile_rf_pack.py --verify` (checks pack structure, sorted `proto_id` index, sync with `tools/rf_decoders.json`, and runs all protocol test vectors through a reference VM)
-- **Deploy to device:** Copy `sdcard/decoders/live.pack` and `sdcard/decoders/detail.pack` to `/sdcard/decoders/` on the microSD card.
 
 ---
 
