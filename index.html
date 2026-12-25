@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#101215">
+  <meta name="description" content="Flash mknblch/cpa firmware to M5Stack Cardputer ADV (ESP32-S3FN8, 8 MB) directly from Android Chrome over USB-C OTG or desktop Chromium browsers.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>CPA WebFlasher — M5Stack Cardputer ADV</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" class="brand-icon" width="36" height="36">
+        <div class="brand-text">
+          <h1>CPA WebFlasher</h1>
+          <p class="subtitle">Cardputer ADV · ESP32-S3FN8 · 8 MB</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="envTransportBadge" class="status-badge" aria-live="polite">Checking USB…</span>
+        <button id="installPwaButton" type="button" class="btn btn-secondary btn-compact" hidden>Install App</button>
+      </div>
+    </header>
+
+    <section id="platformBanner" class="banner" hidden aria-live="polite">
+      <div class="banner-body">
+        <strong id="platformBannerTitle">Browser Notice</strong>
+        <p id="platformBannerMessage"></p>
+      </div>
+    </section>
+
+    <nav class="tab-bar" role="tablist" aria-label="WebFlasher modes">
+      <button id="tabFlashButton" type="button" role="tab" aria-selected="true" aria-controls="panelFlash" class="tab-button is-active">
+        Flash Firmware
+      </button>
+      <button id="tabConsoleButton" type="button" role="tab" aria-selected="false" aria-controls="panelConsole" class="tab-button">
+        Serial Console
+      </button>
+    </nav>
+
+    <main>
+      <section id="panelFlash" role="tabpanel" aria-labelledby="tabFlashButton" class="tab-panel">
+        <!-- Step 1: Firmware Source -->
+        <section class="step-section" aria-labelledby="step1Heading">
+          <div class="step-header">
+            <span class="step-index" aria-hidden="true">01</span>
+            <div>
+              <h2 id="step1Heading">Firmware Source</h2>
+              <p class="step-hint">Select a local <code>.bin</code> / <code>.hex</code> image or a published release.</p>
+            </div>
+          </div>
+
+          <div class="segmented-control" role="group" aria-label="Firmware source type">
+            <button id="sourceLocalButton" type="button" class="segment-btn is-active" aria-pressed="true">Local File</button>
+            <button id="sourcePublishedButton" type="button" class="segment-btn" aria-pressed="false">Published Build</button>
+          </div>
+
+          <div id="localSourcePane" class="source-pane">
+            <label id="fileDropZone" for="localFileInput" class="drop-zone">
+              <span class="drop-zone-title">Tap to pick firmware <code>.bin</code> or <code>.hex</code></span>
+              <span class="drop-zone-meta">Auto-detects app-only (<code>0x10000</code>) vs merged (<code>0x0</code>) ESP32-S3 images</span>
+              <input id="localFileInput" type="file" accept=".bin,.hex,application/octet-stream" class="visually-hidden">
+            </label>
+
+            <div id="inspectorCard" class="inspector-box" hidden>
+              <div class="inspector-header">
+                <div>
+                  <span id="inspectorKindTag" class="tag">Unknown</span>
+                  <strong id="inspectorFileName" class="mono"></strong>
+                </div>
+                <span id="inspectorFileSize" class="mono muted"></span>
+              </div>
+
+              <dl class="kv-grid">
+                <div>
+                  <dt>Target Chip</dt>
+                  <dd id="inspectorChip" class="mono">—</dd>
+                </div>
+                <div>
+                  <dt>Flash Offset</dt>
+                  <dd id="inspectorOffset" class="mono">—</dd>
+                </div>
+                <div>
+                  <dt>Project / Version</dt>
+                  <dd id="inspectorProject" class="mono">—</dd>
+                </div>
+                <div>
+                  <dt>Build Timestamp</dt>
+                  <dd id="inspectorBuildTime" class="mono">—</dd>
+                </div>
+              </dl>
+
+              <p id="inspectorStorageNote" class="note-line"></p>
+              <div id="inspectorWarnings" class="warning-list" hidden></div>
+
+              <details id="inspectorPartitionsDetails" class="sub-details" hidden>
+                <summary><span>Partition Table (<span id="inspectorPartitionCount">0</span> entries)</span></summary>
+                <div class="table-scroll">
+                  <table class="mini-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Offset</th>
+                        <th>Size</th>
+                      </tr>
+                    </thead>
+                    <tbody id="inspectorPartitionRows"></tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+
+            <details id="customRowsDetails" class="sub-details">
+              <summary><span>Custom Offsets / Multi-File Queue (<span id="queueCount">0</span>)</span></summary>
+              <div class="queue-actions">
+                <button id="addBinRowButton" type="button" class="btn btn-secondary btn-compact">+ Add .bin Slot</button>
+                <button id="clearQueueButton" type="button" class="btn btn-ghost btn-compact">Clear Queue</button>
+              </div>
+              <div id="customRowsContainer" class="queue-list"></div>
+            </details>
+          </div>
+
+          <div id="publishedSourcePane" class="source-pane" hidden>
+            <div id="publishedEmptyState" class="empty-state">
+              <p><strong>No published binaries found in <code>./firmware/manifest.json</code>.</strong></p>
+              <p class="muted">No published firmware builds are available yet. Switch to Local File to flash a <code>.bin</code> or <code>.hex</code> image directly.</p>
+              <button id="switchToLocalButton" type="button" class="btn btn-secondary">Use Local File Instead</button>
+            </div>
+
+            <div id="publishedReadyState" hidden>
+              <div class="field">
+                <label for="publishedBuildSelect">Firmware Build</label>
+                <select id="publishedBuildSelect" class="input-control"></select>
+              </div>
+
+              <div class="field">
+                <span class="field-label">Install Mode</span>
+                <div class="segmented-control" role="group" aria-label="Install mode">
+                  <button id="presetAppOnlyButton" type="button" class="segment-btn is-active" aria-pressed="true">
+                    Update App (0x10000 · Keep /storage)
+                  </button>
+                  <button id="presetMergedButton" type="button" class="segment-btn" aria-pressed="false">
+                    Full Install (0x0)
+                  </button>
+                </div>
+              </div>
+
+              <div id="publishedMetaBox" class="inspector-box">
+                <dl class="kv-grid">
+                  <div>
+                    <dt>Version</dt>
+                    <dd id="publishedVersion" class="mono">—</dd>
+                  </div>
+                  <div>
+                    <dt>Image Size</dt>
+                    <dd id="publishedSize" class="mono">—</dd>
+                  </div>
+                  <div>
+                    <dt>SHA-256</dt>
+                    <dd id="publishedSha" class="mono truncate">—</dd>
+                  </div>
+                  <div>
+                    <dt>Offline Cache</dt>
+                    <dd id="publishedCacheStatus" class="mono">Not cached</dd>
+                  </div>
+                </dl>
+                <div class="inline-actions">
+                  <button id="cacheOfflineButton" type="button" class="btn btn-secondary btn-compact">Cache Offline</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: Connect Cardputer -->
+        <section class="step-section" aria-labelledby="step2Heading">
+          <div class="step-header">
+            <span class="step-index" aria-hidden="true">02</span>
+            <div>
+              <h2 id="step2Heading">Connect Cardputer</h2>
+              <p class="step-hint">Plug in via a USB-C data cable and authorize the ESP32-S3 device.</p>
+            </div>
+          </div>
+
+          <div class="connect-row">
+            <button id="connectDeviceButton" type="button" class="btn btn-primary btn-full">Connect Cardputer</button>
+            <button id="disconnectDeviceButton" type="button" class="btn btn-secondary btn-full" hidden>Disconnect</button>
+          </div>
+
+          <div id="deviceInfoCard" class="device-strip" hidden>
+            <dl class="kv-grid">
+              <div>
+                <dt>Chip</dt>
+                <dd id="connectedChip" class="mono">—</dd>
+              </div>
+              <div>
+                <dt>MAC Address</dt>
+                <dd id="connectedMac" class="mono">—</dd>
+              </div>
+              <div>
+                <dt>Flash Size</dt>
+                <dd id="connectedFlashSize" class="mono">—</dd>
+              </div>
+              <div>
+                <dt>Transport</dt>
+                <dd id="connectedTransport" class="mono">—</dd>
+              </div>
+            </dl>
+          </div>
+
+          <details id="downloadGuideDetails" class="sub-details">
+            <summary>Download Mode &amp; Android USB-C OTG Guide</summary>
+            <ol class="guide-list">
+              <li>Use a <strong>USB-C data cable</strong> (phone-to-PC or OTG adapter; charge-only cables will not enumerate).</li>
+              <li>Turn the Cardputer switch off or unplug USB, then <strong>hold the <code>G0</code> (BOOT) button</strong> while plugging the cable into your phone (or press <code>RST</code> while holding <code>G0</code>).</li>
+              <li>If <code>cpa</code> is running TinyUSB Mass Storage, USB-Serial/JTAG is suspended—entering <strong>G0 download mode</strong> exposes ESP32-S3 ROM USB-Serial (<code>303A:1001</code>) reliably.</li>
+              <li>Approve Chrome’s USB permission prompt, then tap <strong>Flash Firmware</strong>.</li>
+            </ol>
+          </details>
+
+          <details id="advancedOptionsDetails" class="sub-details">
+            <summary>Flash &amp; Connection Options</summary>
+            <div class="options-grid">
+              <div class="field">
+                <label for="transportModeSelect">USB Transport</label>
+                <select id="transportModeSelect" class="input-control">
+                  <option value="auto">Auto (Android WebUSB / Desktop Serial)</option>
+                  <option value="webusb">WebUSB (Android OTG / Direct USB)</option>
+                  <option value="webserial">Web Serial (Desktop Chromium)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="resetModeSelect">Bootloader Entry</label>
+                <select id="resetModeSelect" class="input-control">
+                  <option value="default_reset">Auto Reset (default_reset)</option>
+                  <option value="no_reset">Already in Bootloader (no_reset)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="flashBaudSelect">Baud Rate</label>
+                <select id="flashBaudSelect" class="input-control">
+                  <option value="115200" selected>115200 (Native USB Optimal)</option>
+                  <option value="460800">460800</option>
+                  <option value="921600">921600</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="checkbox-row">
+              <input id="eraseAllCheckbox" type="checkbox">
+              <span>Erase entire flash before writing <strong class="danger-text">(wipes NVS &amp; /storage)</strong></span>
+            </label>
+
+            <label class="checkbox-row">
+              <input id="allowNonS3Checkbox" type="checkbox">
+              <span>Allow flashing image not targeting ESP32-S3</span>
+            </label>
+          </details>
+        </section>
+
+        <!-- Step 3: Flash & Verify -->
+        <section class="step-section" aria-labelledby="step3Heading">
+          <div class="step-header">
+            <span class="step-index" aria-hidden="true">03</span>
+            <div>
+              <h2 id="step3Heading">Flash &amp; Verify</h2>
+              <p class="step-hint">Writes compressed blocks, verifies MD5 checksum, and resets the Cardputer.</p>
+            </div>
+          </div>
+
+          <div class="action-stack">
+            <button id="flashButton" type="button" class="btn btn-primary btn-full" disabled>Flash Firmware</button>
+            <button id="eraseChipButton" type="button" class="btn btn-danger btn-compact" disabled>Erase Entire Flash</button>
+          </div>
+
+          <div id="progressArea" class="progress-area" hidden>
+            <div class="progress-top">
+              <span id="progressStatusText">Preparing…</span>
+              <span id="wakeLockBadge" class="wake-badge" hidden>Screen Awake</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="flashProgressBar">
+              <div id="flashProgressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="progress-stats mono">
+              <span id="progressPercent">0%</span>
+              <span id="progressBytes">0 B / 0 B</span>
+              <span id="progressSpeed">0 KB/s</span>
+              <span id="progressElapsed">0.0s</span>
+            </div>
+          </div>
+
+          <div id="flashResultCard" class="result-banner" hidden aria-live="polite">
+            <div class="result-text">
+              <strong id="flashResultTitle"></strong>
+              <p id="flashResultMessage"></p>
+            </div>
+            <button id="openConsoleAfterFlashButton" type="button" class="btn btn-secondary btn-compact" hidden>Open Serial Console</button>
+          </div>
+
+          <details id="flashLogDetails" class="sub-details">
+            <summary>Flasher Log</summary>
+            <div class="log-toolbar">
+              <button id="copyFlashLogButton" type="button" class="btn btn-ghost btn-compact">Copy Log</button>
+              <button id="clearFlashLogButton" type="button" class="btn btn-ghost btn-compact">Clear</button>
+            </div>
+            <pre id="flashLogOutput" class="log-view" aria-live="off"></pre>
+          </details>
+        </section>
+      </section>
+
+      <!-- Serial Console Tab -->
+      <section id="panelConsole" role="tabpanel" aria-labelledby="tabConsoleButton" class="tab-panel" hidden>
+        <section class="step-section">
+          <div class="step-header">
+            <span class="step-index" aria-hidden="true">IO</span>
+            <div>
+              <h2>Serial Monitor</h2>
+              <p class="step-hint">Inspect live ESP-IDF boot and memory diagnostics over USB.</p>
+            </div>
+          </div>
+
+          <div class="console-controls">
+            <div class="field console-baud-field">
+              <label for="consoleBaudSelect">Baud Rate</label>
+              <select id="consoleBaudSelect" class="input-control">
+                <option value="115200" selected>115200</option>
+                <option value="460800">460800</option>
+                <option value="921600">921600</option>
+              </select>
+            </div>
+            <div class="console-buttons">
+              <button id="consoleConnectButton" type="button" class="btn btn-primary">Connect</button>
+              <button id="consoleDisconnectButton" type="button" class="btn btn-secondary" hidden>Disconnect</button>
+              <button id="consoleResetButton" type="button" class="btn btn-secondary" disabled>Reset Board</button>
+            </div>
+          </div>
+
+          <div class="log-toolbar">
+            <label class="checkbox-row compact-check">
+              <input id="consoleAutoScrollCheckbox" type="checkbox" checked>
+              <span>Auto-scroll</span>
+            </label>
+            <div class="inline-actions">
+              <button id="consoleCopyButton" type="button" class="btn btn-ghost btn-compact">Copy</button>
+              <button id="consoleClearButton" type="button" class="btn btn-ghost btn-compact">Clear</button>
+            </div>
+          </div>
+
+          <div id="consoleOutput" class="log-view console-view" role="log" aria-live="off"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>Powered by <code>esptool-js</code> v0.7.1 · Offline-capable PWA · <a href="https://github.com/mknblch/cpa-webflasher" target="_blank" rel="noopener noreferrer">GitHub &amp; /sdcard</a></span>
+      <span id="swStatusText" class="mono muted"></span>
+    </footer>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
